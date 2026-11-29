@@ -199,10 +199,6 @@ namespace HornetCloakColor.Client
             if (sprite.GetComponentInParent<CloakRecolor>() != null)
                 return;
 
-            // Remote SSMP bodies: Awake runs before CloakRecolor is attached — do not enroll as orphans or we
-            // stomp their tint every frame with this scanner's _color (local player's scene tint).
-            if (IsUnderSsmpPlayerContainer(sprite.transform))
-                return;
 
             var renderer = sprite.GetComponent<MeshRenderer>();
             if (renderer == null)
@@ -249,8 +245,6 @@ namespace HornetCloakColor.Client
             var tex = shared.mainTexture;
             if (tex == null) return false;
 
-            // SSMP pooled multiplayer bodies (prefix matches SSMP.Game.Client.PlayerManager).
-            if (IsUnderSsmpPlayerContainer(renderer.transform)) return false;
 
             // Local hero: CloakRecolor attaches after many child tk2d Awakes; do not claim these as orphans.
             if (IsUnderLocalHero(renderer.transform)) return false;
@@ -438,20 +432,6 @@ namespace HornetCloakColor.Client
             return IsTransformUnderAncestor(t, hero.transform);
         }
 
-        /// <summary>
-        /// True when <paramref name="t"/> is under an SSMP player container (remote/pooled MP Hornet bodies).
-        /// CloakRecolor is attached after spawn completes; until then the scanner must not claim these meshes.
-        /// </summary>
-        private static bool IsUnderSsmpPlayerContainer(Transform t)
-        {
-            for (var p = t; p != null; p = p.parent)
-            {
-                if (p.name.StartsWith(SsmpSceneNames.PlayerContainerPrefix, StringComparison.Ordinal))
-                    return true;
-            }
-
-            return false;
-        }
 
         /// <summary>Hierarchy path like <c>Root/Child/Leaf</c> for logging.</summary>
         internal static string FormatTransformPath(Transform? t)

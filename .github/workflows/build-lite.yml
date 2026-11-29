@@ -1,0 +1,43 @@
+name: Build Windows Lite
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Recover original shader resource without loading upstream code
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri 'https://thunderstore.io/package/download/Michael4d45/HornetCloakColor/1.16.1/' -OutFile "$env:RUNNER_TEMP/upstream.zip"
+          Expand-Archive "$env:RUNNER_TEMP/upstream.zip" "$env:RUNNER_TEMP/upstream"
+          $dll = Get-ChildItem "$env:RUNNER_TEMP/upstream" -Recurse -Filter HornetCloakColor.dll | Select-Object -First 1
+          if (!$dll) { throw 'Original DLL not found' }
+          dotnet new console -o "$env:RUNNER_TEMP/extractor" --framework net8.0
+          Copy-Item tools/ExtractShader.cs "$env:RUNNER_TEMP/extractor/Program.cs" -Force
+          New-Item -ItemType Directory -Force Resources/windows | Out-Null
+          dotnet run --project "$env:RUNNER_TEMP/extractor" -- "$($dll.FullName)" "$PWD/Resources/windows/cloakshader.bundle"
+          if ($LASTEXITCODE -ne 0) { throw 'Shader extraction failed' }
+      - name: Compile
+        run: dotnet build HornetCloakColor.csproj -c Release
+      - name: Package manual installation
+        shell: pwsh
+        run: |
+          $dest = 'stage/BepInEx/plugins/HornetCloakColor-Lite'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item bin/Release/netstandard2.1/HornetCloakColor-Lite.dll $dest
+          Copy-Item Config/cloak_palette.json $dest
+          Copy-Item CloakMasks $dest -Recurse
+          Copy-Item LICENSE.txt $dest
+          Compress-Archive -Path stage/BepInEx -DestinationPath HornetCloakColor-Lite-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HornetCloakColor-Lite-Windows
+          path: HornetCloakColor-Lite-Windows.zip

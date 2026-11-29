@@ -1,9 +1,11 @@
-# Hornet Cloak Color
+# HornetCloakColor Lite
 
-Recolor **Hornet’s cloak** in *Hollow Knight: Silksong* with presets or a custom hex/RGB. Good fit if you want a different look without touching gameplay.
+Local-only fork of [Michael4d45/HornetCloakColor](https://github.com/Michael4d45/HornetCloakColor) (upstream 1.16.1, MIT). Preserves original cloak masks and shader; removes ModMenu, multiplayer and map-icon tinting. Default color: #FFCC00.
 
-**Multiplayer:** Optional. With **[SSMP](https://thunderstore.io/c/hollow-knight-silksong/p/SSMP/SSMP/)**, players who also have this mod see each other’s cloak colors. SSMP is not required for solo. You can also tint your **floating username** separately (when names are shown); see the same mod’s **Multiplayer Username** section in Mod Menu.
+## Windows installation
 
-**Requirements:** Silksong, BepInEx, Mod Menu. Keep **`HornetCloakColor.dll`**, **`HornetCloakColor.SSMP.dll`**, and **`cloak_palette.json`** together (e.g. Thunderstore zip layout). Others without the mod still see normal cloaks.
+Install BepInEx for Silksong. Remove the original HornetCloakColor plugin and any unneeded menu/multiplayer plugins. Extract the release ZIP into the game directory, keeping the BepInEx/plugins structure. Launch from Steam. To edit the color, close the game and edit BepInEx/config/hornet.cloak.color.lite.cfg (Appearance, Custom Cloak Color).
 
-**Source:** [github.com/Michael4d45/HornetCloakColor](https://github.com/Michael4d45/HornetCloakColor) · **License:** [MIT](./LICENSE.txt)
+## Build
+
+The Windows shader bundle is extracted as data from the upstream 1.16.1 distribution, never executed. Build workflow fails if the required resource is missing. Game runtime testing is still required. Original license retained.

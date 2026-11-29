@@ -1,8 +1,6 @@
 using System;
 using BepInEx.Configuration;
-using HornetCloakColor.Interop;
 using HornetCloakColor.Shared;
-using Silksong.ModMenu.Plugin;
 
 namespace HornetCloakColor.Client
 {
@@ -32,7 +30,7 @@ namespace HornetCloakColor.Client
             Ivory,
         }
 
-        private static readonly CloakColor DefaultCustom = new CloakColor(200, 60, 60);
+        private static readonly CloakColor DefaultCustom = new CloakColor(255, 204, 0);
 
         public ConfigEntry<Preset> PresetChoice { get; }
         public ConfigEntry<string> CustomHex { get; }
@@ -47,7 +45,7 @@ namespace HornetCloakColor.Client
             PresetChoice = config.Bind(
                 "Appearance",
                 "Cloak Color Preset",
-                Preset.Default,
+                Preset.Custom,
                 "Choose 'Custom' for your own hex.");
 
             CustomHex = config.Bind(
@@ -58,14 +56,13 @@ namespace HornetCloakColor.Client
 
             TextureSaturationBoost = config.Bind(
                 "Appearance",
-                CloakTextureSaturationModMenuElement.ConfigKey,
+                "Texture Saturation Boost",
                 1f,
                 new ConfigDescription(
                     "Multiplies each masked pixel's saturation after the hue shift (1 = unchanged). " +
                     "Values above 1 punch up washed-out cloak art. This is not the same as your hex's HSV saturation " +
                     "(e.g. #00FF00 is already fully saturated as a color pick).",
-                    new AcceptableValueRange<float>(0f, 2f),
-                    (ConfigEntryFactory.MenuElementGenerator)CloakTextureSaturationModMenuElement.TryCreateElement));
+                    new AcceptableValueRange<float>(0f, 2f)));
 
             PresetChoice.SettingChanged += (_, _) => ColorChanged?.Invoke(EffectiveColor);
             CustomHex.SettingChanged += (_, _) => ColorChanged?.Invoke(EffectiveColor);
@@ -77,8 +74,7 @@ namespace HornetCloakColor.Client
         /// </summary>
         public CloakColor CurrentColor => Resolve(PresetChoice.Value, CustomHex.Value);
 
-        /// <summary>Cloak color after <see cref="HornetCloakColorInterop.ModifyLocalCloakColorBeforeApply"/> hooks.</summary>
-        public CloakColor EffectiveColor => HornetCloakColorInterop.ApplyCloakColorModifiers(CurrentColor);
+        public CloakColor EffectiveColor => CurrentColor;
 
         /// <summary>Shared preset table (used by username colors when matching cloak presets).</summary>
         internal static CloakColor ResolvePresetColor(Preset preset, string customHex) =>

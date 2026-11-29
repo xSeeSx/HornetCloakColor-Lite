@@ -239,8 +239,6 @@ namespace HornetCloakColor.Client
             {
                 if (meshRenderer == null) continue;
 
-                if (IsUnderSsmpUsernameObject(meshRenderer.transform))
-                    continue;
 
                 _meshCache.Add(meshRenderer);
                 _meshCacheSet.Add(meshRenderer);
@@ -252,7 +250,7 @@ namespace HornetCloakColor.Client
         /// </summary>
         private void EnsureMeshRendererTracked(MeshRenderer meshRenderer)
         {
-            if (meshRenderer == null || IsUnderSsmpUsernameObject(meshRenderer.transform))
+            if (meshRenderer == null)
                 return;
 
             if (_meshCacheSet.Add(meshRenderer))
@@ -265,7 +263,7 @@ namespace HornetCloakColor.Client
         /// </summary>
         internal void RefreshMeshRendererNow(MeshRenderer mr)
         {
-            if (mr == null || IsUnderSsmpUsernameObject(mr.transform))
+            if (mr == null)
                 return;
 
             EnsureMeshRendererTracked(mr);
@@ -289,8 +287,6 @@ namespace HornetCloakColor.Client
                     continue;
                 }
 
-                if (IsUnderSsmpUsernameObject(meshRenderer.transform))
-                    continue;
 
                 CloakMaterialApplier.Apply(
                     meshRenderer,
@@ -302,15 +298,6 @@ namespace HornetCloakColor.Client
             }
         }
 
-        /// <summary>Matches <c>SSMP.Game.Client.PlayerManager.UsernameObjectName</c>.</summary>
-        private static bool IsUnderSsmpUsernameObject(Transform t)
-        {
-            for (var p = t; p != null; p = p.parent)
-            {
-                if (p.name == SsmpSceneNames.UsernameObjectName) return true;
-            }
-            return false;
-        }
 
         public static CloakRecolor? AttachOrUpdate(
             GameObject? playerObject,

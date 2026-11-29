@@ -1,1 +1,9 @@
-﻿{"name":"HornetCloakColor","version_number":"1.16.1","website_url":"https://github.com/Michael4d45/HornetCloakColor","description":"Change the color of Hornet's cloak. Fully synchronized with other SSMP players.","dependencies":["silksong_modding-BepInExPack_Silksong-1.0.3","silksong_modding-ModMenu-0.8.0"]}
+{
+  "name": "HornetCloakColor_Lite",
+  "version_number": "1.0.0",
+  "website_url": "https://github.com/xSeeSx/HornetCloakColor-Lite",
+  "description": "Local-only selective cloak recolor; default #FFCC00.",
+  "dependencies": [
+    "silksong_modding-BepInExPack_Silksong-1.0.3"
+  ]
+}
