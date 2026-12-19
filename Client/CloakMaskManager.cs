@@ -29,6 +29,8 @@ namespace HornetCloakColor.Client
         /// </summary>
         private static readonly Dictionary<string, Texture2D?> ByTextureCollectionKey = new(StringComparer.Ordinal);
         private static readonly Dictionary<string, Texture2D?> ByTexture2DMaskName = new(StringComparer.OrdinalIgnoreCase);
+        // Only reuse a Knight mask when the actual Unity texture is shared, not merely its file name.
+        private static readonly Dictionary<Texture, Texture2D> KnightMasksByTexture = new();
 
         private static string? _pluginDir;
         private static Texture2D? _blackWeight1x1;
@@ -50,7 +52,27 @@ namespace HornetCloakColor.Client
 
             var collectionStem = CloakDiskNames.CollectionFolder(tk2dCollectionName);
             var key = TextureCollectionCacheKey(mainTex.GetInstanceID(), collectionStem);
-            return ByTextureCollectionKey.TryGetValue(key, out var v) && v == null;
+            return ByTextureCollectionKey.TryGetValue(key, out var v) && v == null
+                   && !TryReuseKnightMask(mainTex, collectionStem, out _);
+        }
+
+        private static bool TryReuseKnightMask(Texture tex, string collection, out Texture2D mask)
+        {
+            mask = null!;
+            if (collection != "Hornet CrestWeapon Seafarer Cln" && collection != "Hornet CrestWeapon Dagger Cln")
+                return false;
+            if (tex.name != "atlas1" && tex.name != "atlas3") return false;
+            if (!KnightMasksByTexture.TryGetValue(tex, out var found) || found == null
+                || found.width != tex.width || found.height != tex.height)
+                return false;
+            mask = found;
+            return true;
+        }
+
+        private static void RememberKnightMask(Texture tex, string collection, Texture2D mask)
+        {
+            if (collection == "Knight")
+                KnightMasksByTexture[tex] = mask;
         }
 
         /// <summary>R=0 mask so the tint shader leaves pixels unchanged when no real mask exists.</summary>
@@ -78,6 +100,7 @@ namespace HornetCloakColor.Client
 
             ByMaskFilePath.Clear();
             ByTextureCollectionKey.Clear();
+            KnightMasksByTexture.Clear();
             ByTexture2DMaskName.Clear();
             DumpedOriginalPaths.Clear();
             DumpedTemplatePaths.Clear();
@@ -330,6 +353,12 @@ namespace HornetCloakColor.Client
             {
                 if (cachedById == null)
                 {
+                    if (TryReuseKnightMask(mainTex, stemPrimary, out mask))
+                    {
+                        ByTextureCollectionKey[compositeKey] = mask;
+                        Log.Info($"[CloakMasks] Reusing exact shared Knight texture for {stemPrimary}/{mainTex.name}");
+                        return true;
+                    }
                     if (logDetail)
                     {
                         Log.Info($"[CloakMasksDiag] cache hit — no mask for compositeKey={compositeKey} tex='{mainTex.name}' id={texId}");
@@ -340,6 +369,7 @@ namespace HornetCloakColor.Client
                 }
 
                 mask = cachedById;
+                RememberKnightMask(mainTex, stemPrimary, mask);
                 return true;
             }
 
@@ -364,6 +394,7 @@ namespace HornetCloakColor.Client
                 if (ByMaskFilePath.TryGetValue(p, out var cached) && cached != null)
                 {
                     ByTextureCollectionKey[compositeKey] = cached;
+                    RememberKnightMask(mainTex, stemPrimary, cached);
                     mask = cached;
                     return true;
                 }
@@ -376,6 +407,7 @@ namespace HornetCloakColor.Client
                     if (ByMaskFilePath.TryGetValue(p, out var cached) && cached != null)
                     {
                         ByTextureCollectionKey[compositeKey] = cached;
+                        RememberKnightMask(mainTex, stemPrimary, cached);
                         mask = cached;
                         return true;
                     }
@@ -444,6 +476,24 @@ namespace HornetCloakColor.Client
 
             if (maskTex == null)
             {
+                if (TryReuseKnightMask(mainTex, stemPrimary, out mask))
+                {
+                    ByTextureCollectionKey[compositeKey] = mask;
+                    Log.Info($"[CloakMasks] Reusing exact shared Knight texture for {stemPrimary}/{mainTex.name}");
+                    FinishMaskDiag();
+                    return true;
+                }
+                // Diagnostic export is opt-in and limited to the genuinely new DLC atlas.
+                if (CloakPaletteConfig.MaskResolutionDebugLogging && stemPrimary == "Hornet CrestWeapon Seafarer Cln" && texStem == "atlas0")
+                {
+                    try
+                    {
+                        var dest = Path.Combine(PluginDir, "CloakDiagnostics");
+                        Directory.CreateDirectory(dest);
+                        MaybeWriteOriginalTexture(mainTex, Path.Combine(dest, "Seafarer-atlas0-original.png"), mainTex.width, mainTex.height, "DLC diagnostic");
+                    }
+                    catch (Exception ex) { Log.Warn($"[CloakMasks] DLC diagnostic failed: {ex.Message}"); }
+                }
                 MaybeDumpDiscoveredTextureFiles(
                     mainTex,
                     primaryPath,
@@ -470,6 +520,7 @@ namespace HornetCloakColor.Client
                 ByMaskFilePath[resolvedPath!] = maskTex;
 
             ByTextureCollectionKey[compositeKey] = maskTex;
+            RememberKnightMask(mainTex, stemPrimary, maskTex);
 
             MaybeDumpDiscoveredTextureFiles(mainTex, primaryPath, createEmptyMask: false);
 
