@@ -59,9 +59,10 @@ namespace HornetCloakColor.Client
         private static bool TryReuseKnightMask(Texture tex, string collection, out Texture2D mask)
         {
             mask = null!;
-            if (collection != "Hornet CrestWeapon Seafarer Cln" && collection != "Hornet CrestWeapon Dagger Cln")
-                return false;
-            if (tex.name != "atlas1" && tex.name != "atlas3") return false;
+            var sharedAttackAtlas = (collection == "Hornet CrestWeapon Seafarer Cln" || collection == "Hornet CrestWeapon Dagger Cln")
+                                    && (tex.name == "atlas1" || tex.name == "atlas3");
+            var sharedPatchAtlas = collection == "Hornet Patch Cln" && tex.name == "atlas2";
+            if (!sharedAttackAtlas && !sharedPatchAtlas) return false;
             if (!KnightMasksByTexture.TryGetValue(tex, out var found) || found == null
                 || found.width != tex.width || found.height != tex.height)
                 return false;
@@ -101,6 +102,8 @@ namespace HornetCloakColor.Client
             ByMaskFilePath.Clear();
             ByTextureCollectionKey.Clear();
             KnightMasksByTexture.Clear();
+            if (CloakPaletteConfig.MaskResolutionDebugLogging)
+                Log.Info("[CloakDiagnostics] Targeted DLC and boat diagnostic build active.");
             ByTexture2DMaskName.Clear();
             DumpedOriginalPaths.Clear();
             DumpedTemplatePaths.Clear();
@@ -483,16 +486,28 @@ namespace HornetCloakColor.Client
                     FinishMaskDiag();
                     return true;
                 }
-                // Diagnostic export is opt-in and limited to the genuinely new DLC atlas.
-                if (CloakPaletteConfig.MaskResolutionDebugLogging && stemPrimary == "Hornet CrestWeapon Seafarer Cln" && texStem == "atlas0")
+                // Diagnostic export is opt-in and limited to the observed missing atlases.
+                if (CloakPaletteConfig.MaskResolutionDebugLogging && texStem == "atlas0")
                 {
-                    try
+                    string? diagnosticName = stemPrimary switch
                     {
-                        var dest = Path.Combine(PluginDir, "CloakDiagnostics");
-                        Directory.CreateDirectory(dest);
-                        MaybeWriteOriginalTexture(mainTex, Path.Combine(dest, "Seafarer-atlas0-original.png"), mainTex.width, mainTex.height, "DLC diagnostic");
+                        "Hornet CrestWeapon Seafarer Cln" => "Seafarer-atlas0-original.png",
+                        "Bay Boatbug Cln" => "Bay-Boatbug-atlas0-original.png",
+                        "Hornet Patch Cln" => "Hornet-Patch-atlas0-original.png",
+                        _ => null
+                    };
+                    if (diagnosticName != null)
+                    {
+                        try
+                        {
+                            var dest = Path.Combine(PluginDir, "CloakDiagnostics");
+                            Directory.CreateDirectory(dest);
+                            var target = Path.Combine(dest, diagnosticName);
+                            MaybeWriteOriginalTexture(mainTex, target, mainTex.width, mainTex.height, "targeted diagnostic");
+                            Log.Info($"[CloakDiagnostics] {diagnosticName} exists={File.Exists(target)}");
+                        }
+                        catch (Exception ex) { Log.Warn($"[CloakMasks] Targeted diagnostic failed: {ex.Message}"); }
                     }
-                    catch (Exception ex) { Log.Warn($"[CloakMasks] DLC diagnostic failed: {ex.Message}"); }
                 }
                 MaybeDumpDiscoveredTextureFiles(
                     mainTex,
