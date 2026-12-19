@@ -31,6 +31,7 @@ namespace HornetCloakColor.Client
         private static readonly Dictionary<string, Texture2D?> ByTexture2DMaskName = new(StringComparer.OrdinalIgnoreCase);
         // Only reuse a Knight mask when the actual Unity texture is shared, not merely its file name.
         private static readonly Dictionary<Texture, Texture2D> KnightMasksByTexture = new();
+        private static readonly HashSet<Texture2D> GeneratedCloakMasks = new();
 
         private static string? _pluginDir;
         private static Texture2D? _blackWeight1x1;
@@ -102,8 +103,11 @@ namespace HornetCloakColor.Client
             ByMaskFilePath.Clear();
             ByTextureCollectionKey.Clear();
             KnightMasksByTexture.Clear();
+            foreach (var generated in GeneratedCloakMasks)
+                if (generated != null) UnityEngine.Object.Destroy(generated);
+            GeneratedCloakMasks.Clear();
             if (CloakPaletteConfig.MaskResolutionDebugLogging)
-                Log.Info("[CloakDiagnostics] Targeted DLC and boat diagnostic build active.");
+                Log.Info("[CloakDiagnostics] DLC selective cloak-mask generation build active.");
             ByTexture2DMaskName.Clear();
             DumpedOriginalPaths.Clear();
             DumpedTemplatePaths.Clear();
@@ -479,6 +483,15 @@ namespace HornetCloakColor.Client
 
             if (maskTex == null)
             {
+                // Two confirmed Hornet-specific DLC atlases only. Never infer a mask for
+                // arbitrary game textures or replace a user-supplied mask.
+                if (resolvedPath == null && TryGenerateKnownCloakMask(mainTex, stemPrimary, out mask))
+                {
+                    ByTextureCollectionKey[compositeKey] = mask;
+                    GeneratedCloakMasks.Add(mask);
+                    FinishMaskDiag();
+                    return true;
+                }
                 if (TryReuseKnightMask(mainTex, stemPrimary, out mask))
                 {
                     ByTextureCollectionKey[compositeKey] = mask;
@@ -492,7 +505,6 @@ namespace HornetCloakColor.Client
                     string? diagnosticName = stemPrimary switch
                     {
                         "Hornet CrestWeapon Seafarer Cln" => "Seafarer-atlas0-original.png",
-                        "Bay Boatbug Cln" => "Bay-Boatbug-atlas0-original.png",
                         "Hornet Patch Cln" => "Hornet-Patch-atlas0-original.png",
                         _ => null
                     };
@@ -548,6 +560,78 @@ namespace HornetCloakColor.Client
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Make a red-channel blend-weight texture from the observed cloak palette. The
+        /// source artwork is never altered or written to disk. Gray/pale needle pixels,
+        /// white mask, blue slash effects, and nearly invisible atlas padding stay zero.
+        /// Validated on the December DLC diagnostic atlases; mismatched layouts are skipped.
+        /// </summary>
+        private static bool TryGenerateKnownCloakMask(Texture source, string collection, out Texture2D mask)
+        {
+            mask = null!;
+            if (source.name != "atlas0") return false;
+            bool known = (collection == "Hornet CrestWeapon Seafarer Cln" && source.width == 2048 && source.height == 4096)
+                      || (collection == "Hornet Patch Cln" && source.width == 1024 && source.height == 2048);
+            if (!known) return false;
+
+            var previous = RenderTexture.active;
+            RenderTexture? rt = null;
+            Texture2D? result = null;
+            try
+            {
+                // Same readback format as the diagnostic exporter, including non-readable atlases.
+                rt = RenderTexture.GetTemporary(source.width, source.height, 0,
+                    RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                Graphics.Blit(source, rt);
+                RenderTexture.active = rt;
+                result = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, true);
+                result.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
+                result.Apply(false, false);
+                var pixels = result.GetPixels32();
+                int selected = 0;
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    var p = pixels[i];
+                    float r = p.r, rg = r - p.g, rb = r - p.b;
+                    float weight = 0f;
+                    if (p.a > 8 && r < 170 && rg > 8 && rb > 5)
+                    {
+                        weight = Mathf.Min(Mathf.Clamp01((rg - 8f) / 18f), Mathf.Clamp01((rb - 5f) / 12f));
+                        weight = Mathf.Min(weight, Mathf.Clamp01((rg - r * .24f) / 12f));
+                        weight = Mathf.Min(weight, Mathf.Clamp01((rb - r * .15f) / 10f));
+                        weight = Mathf.Min(weight, Mathf.Clamp01((170f - r) / 20f));
+                        weight = Mathf.Min(weight, Mathf.Clamp01((p.a - 8f) / 40f));
+                    }
+                    byte v = (byte)Mathf.RoundToInt(weight * 255f);
+                    if (v != 0) selected++;
+                    pixels[i] = new Color32(v, v, v, 255);
+                }
+                // Refuse to tint on unexpected texture changes, even with matching dimensions.
+                if (selected < pixels.Length / 100 || selected > pixels.Length / 8)
+                    return false;
+                result.SetPixels32(pixels);
+                result.Apply(false, true);
+                result.wrapMode = TextureWrapMode.Clamp;
+                result.filterMode = FilterMode.Bilinear;
+                result.name = $"CloakMask:Generated/{collection}/atlas0";
+                mask = result;
+                result = null;
+                Log.Info($"[CloakMasks] Generated selective mask for {collection}/atlas0 ({selected} pixels).");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"[CloakMasks] Could not generate mask for {collection}: {ex.Message}");
+                return false;
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (rt != null) RenderTexture.ReleaseTemporary(rt);
+                if (result != null) UnityEngine.Object.Destroy(result);
+            }
         }
 
         private static IEnumerable<string> EnumerateCandidateMaskPaths(string primaryPath, string aliasPath)
