@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
+using HornetCloakColor.Shared;
 
 namespace HornetCloakColor.Client
 {
@@ -116,6 +117,7 @@ namespace HornetCloakColor.Client
 
                 if (seen.TryGetValue(key, out var existing))
                 {
+                    bool allApplied = existing.Applied && applied;
                     if ((visible && !existing.Visible) || (isHero && !existing.Hero))
                     {
                         existing.ObjectPath = path;
@@ -126,7 +128,7 @@ namespace HornetCloakColor.Client
                     existing.Visible |= visible;
                     existing.Hero |= isHero;
                     // If one actual renderer is unmasked, keep the atlas visible in the filter.
-                    existing.Applied &= applied;
+                    existing.Applied = allApplied;
                     return;
                 }
 
